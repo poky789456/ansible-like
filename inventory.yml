@@ -1,0 +1,7 @@
+hosts:
+  webserver:
+    ssh_address: 127.0.0.1
+    ssh_port: 22
+    identifier:
+      ssh_user: vboxuser
+      ssh_password: changeme
