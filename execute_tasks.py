@@ -16,7 +16,6 @@ import yaml
 from jinja2 import Environment, FileSystemLoader
 
 
-# Configuration du logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -26,8 +25,6 @@ logger = logging.getLogger("main")
 
 
 class SSHConnection:
-    """Gère la connexion SSH à un hôte distant."""
-
     def __init__(self, host, port, username, password=None, key_file=None):
         self.host = host
         self.port = port
@@ -37,7 +34,6 @@ class SSHConnection:
         self.client = None
 
     def connect(self):
-        """Établit la connexion SSH."""
         try:
             self.client = paramiko.SSHClient()
             self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -63,7 +59,6 @@ class SSHConnection:
             return False
 
     def execute_command(self, command):
-        """Exécute une commande sur l'hôte distant."""
         if not self.client:
             raise Exception("Pas de connexion SSH active")
 
@@ -77,21 +72,17 @@ class SSHConnection:
         }
 
     def close(self):
-        """Ferme la connexion SSH."""
         if self.client:
             self.client.close()
             self.client = None
 
 
 class ModuleExecutor:
-    """Exécute les différents modules disponibles."""
-
     def __init__(self, ssh_connection, hostname):
         self.ssh = ssh_connection
         self.hostname = hostname
 
     def execute_command(self, params):
-        """Module command : exécute une commande shell."""
         command = params.get("command", "")
         result = self.ssh.execute_command(command)
 
@@ -105,7 +96,6 @@ class ModuleExecutor:
             return False
 
     def execute_apt(self, params):
-        """Module apt : gestion des paquets Debian."""
         name = params.get("name")
         state = params.get("state", "present")
 
@@ -131,7 +121,6 @@ class ModuleExecutor:
             return False
 
     def execute_sysctl(self, params):
-        """Module sysctl : configuration des paramètres noyau."""
         attribute = params.get("attribute")
         value = params.get("value")
         permanent = params.get("permanent", False)
@@ -157,11 +146,9 @@ class ModuleExecutor:
             return False
 
     def execute_service(self, params):
-        """Module service : gestion des services systemd."""
         name = params.get("name")
         state = params.get("state", "started")
 
-        # Vérifier si le service existe d'abord
         check_command = f"systemctl list-unit-files | grep -q '^{name}.service'"
         check_result = self.ssh.execute_command(check_command)
 
@@ -169,7 +156,7 @@ class ModuleExecutor:
             print(
                 f"[{self.hostname}] ⚠️ Service '{name}' non installé (ignoré)"
             )
-            return True  # On considère comme réussi pour ne pas bloquer
+            return True 
 
         if state == "started":
             command = f"echo '{self.ssh.password}' | sudo -S systemctl start {name}"
@@ -196,24 +183,21 @@ class ModuleExecutor:
             return False
 
     def execute_copy(self, params):
-        """Module copy : copie de fichiers."""
         src = params.get("src")
         dest = params.get("dest")
         backup = params.get("backup", False)
 
         try:
-            # Vérifier si le fichier source existe
             if not Path(src).exists():
                 print(
                     f"[{self.hostname}] ⚠️ Fichier source '{src}' introuvable (ignoré)"
                 )
-                return True  # On considère comme réussi pour ne pas bloquer
+                return True
 
             if backup:
                 backup_command = f"[ -f {dest} ] && echo '{self.ssh.password}' | sudo -S cp {dest} {dest}.bak || true"
                 self.ssh.execute_command(backup_command)
 
-            # Copie du fichier
             sftp = self.ssh.client.open_sftp()
             sftp.put(src, dest)
             sftp.close()
@@ -231,34 +215,27 @@ class ModuleExecutor:
         variables = params.get("vars", {})
 
         try:
-            # Vérifier si le template existe
             if not Path(src).exists():
                 print(
                     f"[{self.hostname}] ⚠️ Template '{src}' introuvable (ignoré)"
                 )
-                return True  # On considère comme réussi pour ne pas bloquer
+                return True
 
-            # Chargement du template
             template_dir = Path(src).parent
             template_name = Path(src).name
 
             env = Environment(loader=FileSystemLoader(template_dir or "."))
             template = env.get_template(template_name)
 
-            # Rendu du template
             rendered_content = template.render(**variables)
 
-            # Création d'un fichier temporaire (compatible Windows et Linux)
             with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.tmp') as f:
                 f.write(rendered_content)
                 temp_file = f.name
 
-            # Copie vers le serveur distant
             sftp = self.ssh.client.open_sftp()
             sftp.put(temp_file, dest)
             sftp.close()
-
-            # Nettoyage
             Path(temp_file).unlink()
 
             vars_str = ", ".join([f"{k}={v}" for k, v in variables.items()])
@@ -271,7 +248,6 @@ class ModuleExecutor:
             return False
 
     def execute_module(self, module, params):
-        """Exécute le module approprié."""
         module_map = {
             "command": self.execute_command,
             "apt": self.execute_apt,
@@ -289,7 +265,6 @@ class ModuleExecutor:
 
 
 def load_yaml_file(filepath):
-    """Charge un fichier YAML."""
     try:
         with open(filepath, "r") as f:
             return yaml.safe_load(f)
@@ -299,8 +274,6 @@ def load_yaml_file(filepath):
 
 
 def execute_tasks_for_host(hostname, host_config, tasks):
-    """Exécute les tâches pour un hôte donné."""
-    # Extraction des informations de connexion
     ssh_address = host_config.get("ssh_address")
     ssh_port = host_config.get("ssh_port", 22)
     identifier = host_config.get("identifier", {})
@@ -310,14 +283,12 @@ def execute_tasks_for_host(hostname, host_config, tasks):
 
     logger.info(f"Connexion à {hostname} ({ssh_address}:{ssh_port})")
 
-    # Connexion SSH
     ssh_conn = SSHConnection(ssh_address, ssh_port, ssh_user, ssh_password, ssh_key)
 
     if not ssh_conn.connect():
         logger.error(f"Impossible de se connecter à {hostname}")
         return 0, len(tasks)
 
-    # Exécution des tâches
     executor = ModuleExecutor(ssh_conn, hostname)
     success_count = 0
 
@@ -328,7 +299,6 @@ def execute_tasks_for_host(hostname, host_config, tasks):
         if executor.execute_module(module, params):
             success_count += 1
 
-    # Fermeture de la connexion
     ssh_conn.close()
     logger.info(f"Fin de traitement pour {hostname}")
 
@@ -339,25 +309,16 @@ def execute_tasks_for_host(hostname, host_config, tasks):
 @click.option(
     "-f",
     "--tasks-file",
-    required=True,
-    help="Chemin vers le fichier YAML des tâches (ex: todos.yaml)",
+    required=True
 )
 @click.option(
     "-i",
     "--inventory-file",
-    required=True,
-    help="Chemin vers le fichier YAML de l'inventaire (ex: inventory.yaml)",
+    required=True
 )
 def main(tasks_file, inventory_file):
-    """
-    Orchestrateur d'instructions distantes.
-
-    Exécute des tâches définies dans un fichier YAML sur des serveurs distants
-    via SSH, selon l'inventaire fourni.
-    """
     logger.info("Démarrage de l'orchestrateur")
 
-    # Chargement des fichiers
     tasks = load_yaml_file(tasks_file)
     inventory = load_yaml_file(inventory_file)
 
@@ -367,13 +328,11 @@ def main(tasks_file, inventory_file):
         logger.error("Aucun hôte défini dans l'inventaire")
         sys.exit(1)
 
-    # Exécution pour chaque hôte
     results = {}
     for hostname, host_config in hosts.items():
         success, total = execute_tasks_for_host(hostname, host_config, tasks)
         results[hostname] = (success, total)
 
-    # Affichage du résumé
     print("\nRésumé :")
     for hostname, (success, total) in results.items():
         status = "✔️" if success == total else "⚠️"
