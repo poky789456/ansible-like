@@ -1,0 +1,44 @@
+- name: Deployment
+  hosts: webservers
+  become: yes
+  vars_files:
+    - secrets.yml
+
+  tasks:
+    - name: Update packet
+      apt:
+        update_cache: yes
+
+    - name: Install Apache
+      apt:
+        name: apache2
+        state: present
+
+    - name: Started Apache
+      service:
+        name: apache2
+        state: started
+        enabled: yes
+
+    - name: Copy
+      copy:
+        src: index.html
+        dest: /var/www/html/index.html
+        owner: www-data
+        group: www-data
+        mode: '0644'
+
+    - name: Création bdd SQL
+      mysql_db:
+        name: appdb
+        state: present
+        login_user: "{{ db_user }}"
+        login_password: "{{ db_password }}"
+
+    - name: Créer l'utilisateur
+      mysql_user:
+        name: appuser
+        # password: "{{ db_app_user_password }}"
+        login_user: "{{ db_user }}"
+        login_password: "{{ db_password }}"
+
